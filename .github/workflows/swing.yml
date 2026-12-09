@@ -2,7 +2,9 @@ name: Run Swing Bot Pro
 
 on:
   schedule:
-    # 10:15 UTC = 03:45 PM IST, Mon-Fri (market band hone ke baad, final candle ke saath)
+    # 04:00 UTC = 09:30 AM IST, Mon-Fri (Subah Open Trades Tracker)
+    - cron: '0 4 * * 1-5'
+    # 10:15 UTC = 03:45 PM IST, Mon-Fri (Shaam Final Candle Signal Scan)
     - cron: '15 10 * * 1-5'
   workflow_dispatch:
     inputs:
@@ -18,6 +20,9 @@ on:
         description: 'Sirf mode=pro ke liye stock (e.g. TCS)'
         required: false
         default: ''
+
+permissions:
+  contents: write
 
 jobs:
   run-bot:
@@ -50,11 +55,19 @@ jobs:
           mode = os.getenv("MODE", "scan")
           sym = os.getenv("SYMBOL", "").strip()
           if mode == "pro" and sym:
-              r = bot .analyze_pro(sym)
-              bot .show(r, send_tg=False)
-              bot .show_pro(r)
+              r = bot.analyze_pro(sym)
+              bot.show(r, send_tg=False)
+              bot.show_pro(r)
           elif mode == "backtest":
-              bot .backtest_pro()
+              bot.backtest_pro()
           else:
-              bot .scan()
+              bot.scan()
           PY
+
+      - name: Save Trade Journal to Repo
+        run: |
+          git config user.name "SwingBot"
+          git config user.email "bot@users.noreply.github.com"
+          git add trade_journal.csv || true
+          git diff --staged --quiet || git commit -m "Auto update trade journal"
+          git push || true
