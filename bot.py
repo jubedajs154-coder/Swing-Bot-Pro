@@ -138,8 +138,53 @@ def norm(sym):
         return sym
     return sym + SUFFIX
 
+# ---------- SMC (BOS, CHoCH, Order Block, FVG) ----------
+def smc_analysis(df):
+    notes, score = [], 0
+    if len(df) < 40:
+        return 0, notes
+    c = float(df["Close"].iloc[-1])
+    hi, lo = df["High"].to_numpy(), df["Low"].to_numpy()
+    op, cl = df["Open"].to_numpy(), df["Close"].to_numpy()
+
+    # Fair Value Gap (FVG)
+    for i in range(len(df) - 10, len(df) - 1):
+        if lo[i + 1] > hi[i - 1] and hi[i - 1] <= c <= lo[i + 1] * 1.015:
+            score += 1
+            notes.append(f"SMC Bullish FVG ({hi[i - 1]:.1f}-{lo[i + 1]:.1f}): +1")
+            break
+        if hi[i + 1] < lo[i - 1] and hi[i + 1] * 0.985 <= c <= lo[i - 1]:
+            score -= 1
+            notes.append(f"SMC Bearish FVG ({hi[i + 1]:.1f}-{lo[i - 1]:.1f}): -1")
+            break
+
+    # Break of Structure (BOS) & CHoCH
+    prev_hi = float(df["High"].iloc[-25:-5].max())
+    prev_lo = float(df["Low"].iloc[-25:-5].min())
+    if c > prev_hi:
+        is_choch = cl[-6] < cl[-20]
+        score += 2 if is_choch else 1
+        notes.append(f"SMC Bullish {'CHoCH' if is_choch else 'BOS'} above {prev_hi:.1f}")
+    elif c < prev_lo:
+        is_choch = cl[-6] > cl[-20]
+        score -= 2 if is_choch else 1
+        notes.append(f"SMC Bearish {'CHoCH' if is_choch else 'BOS'} below {prev_lo:.1f}")
+
+    # Order Block (OB)
+    for i in range(len(df) - 15, len(df) - 2):
+        if cl[i] < op[i] and (cl[i + 1] - op[i + 1]) > 1.5 * (op[i] - cl[i]) and lo[i] <= c <= hi[i] * 1.01:
+            score += 1
+            notes.append(f"SMC Bullish Order Block ({lo[i]:.1f}-{hi[i]:.1f}): +1")
+            break
+        if cl[i] > op[i] and (op[i + 1] - cl[i + 1]) > 1.5 * (cl[i] - op[i]) and lo[i] * 0.99 <= c <= hi[i]:
+            score -= 1
+            notes.append(f"SMC Bearish Order Block ({lo[i]:.1f}-{hi[i]:.1f}): -1")
+            break
+
+    return int(np.clip(score, -3, 3)), notes
 
 # ---------- Candlesticks ----------
+
 def candle_info(df):
     o, h, l, c = df["Open"], df["High"], df["Low"], df["Close"]
     body = (c - o).abs()
