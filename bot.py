@@ -577,6 +577,61 @@ def scan():
             print(f"{s}: {e}")
     if found == 0:
         send_telegram("⚪ <b>SWING BOT PRO:</b> Aaj koi confirm BUY/SELL signal nahi mila.")
+def auto_track_open_trades():
+    rows = _jload()
+    op = [x for x in rows if x["status"] == "OPEN"]
+    if not op:
+        return
+    alerts = ["📌 <b>OPEN TRADES LIVE TRACKER:</b>", ""]
+    changed = False
+    for x in op:
+        df = yf.Ticker(x["sym"]).history(period="5d")
+        if df.empty:
+            continue
+        side = 1 if x["side"] == "BUY" else -1
+        e, sl = float(x["entry"]), float(x["sl"])
+        t1, t2, t3 = float(x["t1"]), float(x["t2"]), float(x["t3"])
+        last, hi, lo = float(df["Close"].iloc[-1]), float(df["High"].iloc[-1]), float(df["Low"].iloc[-1])
+        q = int(x["qty"])
+
+        if (lo <= sl) if side == 1 else (hi >= sl):
+            x["status"], x["exit"], x["exit_date"] = "CLOSED", f"{sl:.2f}", dt.date.today().isoformat()
+            x["pnl"] = f"{(sl - e) * side * q:.2f}"
+            changed = True
+            alerts.append(f"❌ <b>{x['sym']}</b>: SL HIT @ {sl:.2f} | P/L: ₹{x['pnl']}")
+        elif (hi >= t3) if side == 1 else (lo <= t3):
+            x["status"], x["exit"], x["exit_date"] = "CLOSED", f"{t3:.2f}", dt.date.today().isoformat()
+            x["pnl"] = f"{(t3 - e) * side * q:.2f}"
+            changed = True
+            alerts.append(f"🏆 <b>{x['sym']}</b>: T3 HIT @ {t3:.2f} | P/L: +₹{x['pnl']}")
+        elif (hi >= t2) if side == 1 else (lo <= t2):
+            alerts.append(f"🎯 <b>{x['sym']}</b>: T2 HIT @ {t2:.2f} | Now: {last:.2f}")
+        elif (hi >= t1) if side == 1 else (lo <= t1):
+            x["sl"] = f"{e:.2f}"
+            changed = True
+            alerts.append(f"✅ <b>{x['sym']}</b>: T1 HIT @ {t1:.2f} -> 50% book karein, SL entry par!")
+    if changed:
+        _jsave(rows)
+    if len(alerts) > 2:
+        send_telegram("\n".join(alerts))
+
+
+def scan():
+    auto_track_open_trades()
+    found = 0
+    for s in WATCHLIST:
+        try:
+            r = analyze_pro(s)
+            if "error" not in r and r["signal"] in ("BUY", "SELL"):
+                show(r, send_tg=False)
+                show_pro(r)
+                if "A grade" in r["final"] and "pro" in r:
+                    journal_add(r)
+                found += 1
+        except Exception as e:
+            print(f"{s}: {e}")
+    if found == 0:
+        send_telegram("⚪ <b>SWING BOT PRO:</b> Aaj koi confirm BUY/SELL signal nahi mila.")
 
 
 def flow_input():
