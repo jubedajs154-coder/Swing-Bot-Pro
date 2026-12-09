@@ -370,11 +370,11 @@ def fetch_fii_dii():
 def market():
     idx = os.getenv("INDEX", INDEX_MAP.get(SUFFIX, "^GSPC"))
     try:
-        c = yf.Ticker(idx).history(period="2y")["Close"]
+        c = yf.Ticker(idx).history(period="2y")["Close"].dropna()
         res = {"idx": idx, "up": bool(c.iloc[-1] > ema(c, 200).iloc[-1]),
                "ret63": float(c.iloc[-1] / c.iloc[-64] - 1), "vix": None}
         try:
-            res["vix"] = float(yf.Ticker(VIX_MAP.get(SUFFIX, "^VIX")).history(period="5d")["Close"].iloc[-1])
+            res["vix"] = float(yf.Ticker(VIX_MAP.get(SUFFIX, "^VIX")).history(period="5d")["Close"].dropna().iloc[-1])
         except Exception:
             pass
         return res
@@ -386,7 +386,7 @@ def market():
 def analyze(sym, full=True):
     sym = norm(sym)
     tk = yf.Ticker(sym)
-    df = tk.history(period="2y")
+    df = tk.history(period="2y").dropna(subset=["Close"])
     if len(df) < 210:
         return {"sym": sym, "error": "Data kam hai ya symbol galat hai"}
     comp = components(df).fillna(0)
@@ -515,7 +515,7 @@ def show(r, send_tg=True):
 
 # ---------- Backtest ----------
 def backtest(sym):
-    df = yf.Ticker(norm(sym)).history(period="5y")
+    df = yf.Ticker(norm(sym)).history(period="5y").dropna(subset=["Close"])
     if len(df) < 300:
         print("Data kam hai.")
         return
@@ -788,7 +788,7 @@ def journal_check():
     changed = False
     for x in op:
         try:
-            df = yf.Ticker(x["sym"]).history(start=x["date"])
+            df = yf.Ticker(x["sym"]).history(start=x["date"]).dropna(subset=["Close"])
         except Exception as e:
             print(f"#{x['id']} {x['sym']}: data error {e}")
             continue
@@ -861,7 +861,7 @@ def auto_track_open_trades():
     alerts = ["📌 <b>OPEN TRADES LIVE TRACKER:</b>", ""]
     changed = False
     for x in op:
-        df = yf.Ticker(x["sym"]).history(period="5d")
+        df = yf.Ticker(x["sym"]).history(period="5d").dropna(subset=["Close"])
         if df.empty:
             continue
         side = 1 if x["side"] == "BUY" else -1
@@ -898,16 +898,15 @@ def scan():
     for s in WATCHLIST:
         try:
             r = analyze_pro(s)
-            if "error" not in r and r["signal"] in ("BUY", "SELL"):
+            if "error" not in r and r["signal"] in ("BUY", "SELL") and "A grade" in r["final"] and "pro" in r:
                 show(r, send_tg=False)
                 show_pro(r)
-                if "A grade" in r["final"] and "pro" in r:
-                    journal_add(r)
+                journal_add(r)
                 found += 1
         except Exception as e:
             print(f"{s}: {e}")
     if found == 0:
-        send_telegram("⚪ <b>SWING BOT PRO:</b> Aaj koi confirm BUY/SELL signal nahi mila.")
+        send_telegram("⚪ <b>SWING BOT PRO:</b> Aaj koi 10/10 confirm A-grade signal nahi mila.")
 
 
 # ---------- Position size ----------
@@ -932,7 +931,7 @@ def analyze_pro(sym):
     if "error" in r:
         return r
     tk = yf.Ticker(r["sym"])
-    df = tk.history(period="2y")
+    df = tk.history(period="2y").dropna(subset=["Close"])
     p, a, sig = r["price"], float(atr(df).iloc[-1]), r["signal"]
     if a != a or a <= 0:
         a = p * 0.015
@@ -988,7 +987,7 @@ def analyze_pro(sym):
     elif hard_fail:
         final = f"{sig} signal aaya par WAIT karo (hard filter fail)"
     elif not fails:
-        final = f"{sig} - A grade (sab checks pass)"
+        final = f"{sig} - A grade (10/10 sab checks pass)"
     elif len(fails) == 1:
         final = f"{sig} - caution (1 check fail)"
     else:
@@ -1018,12 +1017,6 @@ def show_pro(r):
             print(f"  {s:+d}  {t}")
     print(f"\nFINAL: {r['final']}")
 
-    tg_pro = [
-        f"🔍 <b>PRO ANALYSIS: {r['sym']}</b>",
-        f"📌 <b>Verdict:</b> {r['final']}",
-        f"💵 <b>Price:</b> {r['price']:.2f} | RSI: {r['rsi']:.0f} | ADX: {r['adx']:.0f}",
-    ]
-
     pr = r.get("pro")
     if pr:
         p = r["price"]
@@ -1036,14 +1029,17 @@ def show_pro(r):
         if pr["side"] == "SELL":
             print("Note: SELL = short. India delivery mein short nahi hota (intraday/F&O chahiye).")
 
-        tg_pro.extend([
+        icon = "🟢" if pr["side"] == "BUY" else "🔴"
+        tg_pro = [
+            f"{icon} <b>CONFIRM {pr['side']} SIGNAL (10/10): {r['sym']}</b>",
+            f"📌 <b>Verdict:</b> {r['final']}",
+            f"📊 <b>Score:</b> Tech {r['tech']} | Total {r['total']} | RSI: {r['rsi']:.0f} | ADX: {r['adx']:.0f}",
             "",
-            f"💰 <b>Entry:</b> {p:.2f} | 🛡️ <b>Structure SL:</b> {pr['sl']:.2f}",
-            f"🎯 <b>T1:</b> {pr['targets'][0]:.2f} (50%) | <b>T2:</b> {pr['targets'][1]:.2f} (25%) | <b>T3:</b> {pr['targets'][2]:.2f} (25%)",
-            f"📦 <b>Qty:</b> {pr['qty']} shares"
-        ])
-
-    send_telegram("\n".join(tg_pro))
+            f"💰 <b>Entry:</b> {p:.2f} | 🛡️ <b>SL:</b> {pr['sl']:.2f}",
+            f"🎯 <b>T1:</b> {pr['targets'][0]:.2f} (50% book) | <b>T2:</b> {pr['targets'][1]:.2f} (25%) | <b>T3:</b> {pr['targets'][2]:.2f} (25%)",
+            f"📦 <b>Qty:</b> {pr['qty']} shares ({RISK_PCT}% risk)"
+        ]
+        send_telegram("\n".join(tg_pro))
 
 
 def pro_flow(sym):
@@ -1061,7 +1057,7 @@ def _prep(symbols, period="5y"):
     idx = os.getenv("INDEX", INDEX_MAP.get(SUFFIX, "^GSPC"))
     ic = e200 = None
     try:
-        ic = yf.Ticker(idx).history(period=period)["Close"]
+        ic = yf.Ticker(idx).history(period=period)["Close"].dropna()
         ic.index = _naive(ic.index).normalize()
         e200 = ema(ic, 200)
     except Exception:
@@ -1069,7 +1065,7 @@ def _prep(symbols, period="5y"):
     out = []
     for s in symbols:
         try:
-            df = yf.Ticker(norm(s)).history(period=period).copy()
+            df = yf.Ticker(norm(s)).history(period=period).dropna(subset=["Close"]).copy()
         except Exception as e:
             print(f"{s}: {e}")
             continue
