@@ -339,6 +339,28 @@ def news(tk):
     s = sum(any(w in t.lower() for w in POS) for t in titles) - sum(any(w in t.lower() for w in NEG) for t in titles)
     return titles[:5], int(np.clip(s, -1, 1))
 
+# ---------- Auto FII / DII Fetch (NSE India) ----------
+@lru_cache(maxsize=1)
+def fetch_fii_dii():
+    try:
+        s = requests.Session()
+        h = {"User-Agent": "Mozilla/5.0", "Referer": "https://www.nseindia.com/reports/fii-dii"}
+        s.get("https://www.nseindia.com", headers=h, timeout=8)
+        r = s.get("https://www.nseindia.com/api/fiidiiTradeReact", headers=h, timeout=8)
+        if r.status_code == 200:
+            fii = dii = None
+            for row in r.json():
+                cat = str(row.get("category", "")).upper()
+                val = float(str(row.get("netValue", "0")).replace(",", ""))
+                if "FII" in cat or "FPI" in cat:
+                    fii = val
+                elif "DII" in cat:
+                    dii = val
+            FLOW["fii"], FLOW["dii"] = fii, dii
+            return fii, dii
+    except Exception as e:
+        print(f"FII/DII fetch skip: {e}")
+    return None, None
 
 @lru_cache(maxsize=1)
 def market():
