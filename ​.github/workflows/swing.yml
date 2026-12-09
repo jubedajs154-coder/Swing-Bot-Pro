@@ -22,4 +22,4 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Run Swing Bot Pro
-        run: python swing_bot.py
+        run: python bot.py
