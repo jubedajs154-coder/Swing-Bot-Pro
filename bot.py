@@ -485,22 +485,18 @@ def learn():
 
 
 def scan():
-    rows = []
+    found = 0
     for s in WATCHLIST:
         try:
-            r = analyze(s, full=False)
-            if "error" not in r:
-                rows.append(r)
+            r = analyze_pro(s)
+            if "error" not in r and r["signal"] in ("BUY", "SELL"):
+                show(r, send_tg=False)
+                show_pro(r)
+                found += 1
         except Exception as e:
             print(f"{s}: {e}")
-    rows.sort(key=lambda x: -abs(x["total"]))
-    print("\nStock            Signal  Total   Price")
-    tg_scan = ["📋 <b>SWING BOT WATCHLIST SCAN:</b>", ""]
-    for r in rows:
-        print(f"{r['sym']:<16} {r['signal']:<6} {r['total']:>5}   {r['price']:.2f}")
-        ic = "🟢" if r["signal"] == "BUY" else "🔴" if r["signal"] == "SELL" else "⚪"
-        tg_scan.append(f"{ic} <code>{r['sym']}</code> | <b>{r['signal']}</b> | Score: {r['total']} | ₹{r['price']:.2f}")
-    send_telegram("\n".join(tg_scan))
+    if found == 0:
+        send_telegram("⚪ <b>SWING BOT PRO:</b> Aaj koi confirm BUY/SELL signal nahi mila.")
 
 
 def flow_input():
