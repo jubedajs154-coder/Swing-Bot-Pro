@@ -435,14 +435,14 @@ def analyze(sym, full=True):
            "news": headlines, "support": float(df["Low"].iloc[-20:].min()),
            "resistance": float(df["High"].iloc[-20:].max()), "rsi": float(row["_rsi"]),
            "adx": float(row["_adx"])}
-        if signal != "WAIT":
+     if signal != "WAIT":
         if risk != risk or risk <= 0:
             risk = p * 0.02
         sgn = 1 if signal == "BUY" else -1
         sl = p - sgn * risk
         out.update(sl=sl, targets=[p + sgn * risk * m for m in (1.5, 2.5, 4)],
                    qty=max(1, int(CAPITAL * RISK_PCT / 100 / risk)))
-        return out
+     return out
 
  def show(r, send_tg=True):
     if "error" in r:
