@@ -1,4 +1,5 @@
 import os
+import time
 from functools import lru_cache
 import numpy as np
 import pandas as pd
@@ -34,16 +35,60 @@ RISK_PCT = float(os.getenv("RISK_PCT", 1))
 BUY_AT, SELL_AT = 5, -5
 INDEX_MAP = {".NS": "^NSEI", "": "^GSPC", "-USD": "BTC-USD", ".KA": "^KSE"}
 VIX_MAP = {".NS": "^INDIAVIX", "": "^VIX"}
-WATCHLIST = ["ADANIENT", "ADANIPORTS", "APOLLOHOSP", "ASIANPAINT", "AXISBANK",
-             "BAJAJ-AUTO.NS", "BAJFINANCE", "BAJAJFINSV", "BEL", "BHARTIARTL",
-             "BPCL", "BRITANNIA", "CIPLA", "COALINDIA", "DRREDDY",
-             "EICHERMOT", "ETERNAL", "GRASIM", "HCLTECH", "HDFCBANK",
-             "HDFCLIFE", "HEROMOTOCO", "HINDALCO", "HINDUNILVR", "ICICIBANK",
-             "INFY", "ITC", "JIOFIN", "JSWSTEEL", "KOTAKBANK",
-             "LT", "M&M", "MARUTI", "NESTLEIND", "NTPC",
-             "ONGC", "POWERGRID", "RELIANCE", "SBILIFE", "SBIN",
-             "SHRIRAMFIN", "SUNPHARMA", "TATACONSUM", "TATASTEEL", "TCS",
-             "TECHM", "TITAN", "TRENT", "ULTRACEMCO", "WIPRO"]
+WATCHLIST = [
+    # --- LARGE CAP (105) ---
+    "ABB", "ADANIENSOL", "ADANIENT", "ADANIGREEN", "ADANIPORTS", "ADANIPOWER", "AMBUJACEM",
+    "APOLLOHOSP", "ASIANPAINT", "AXISBANK", "BAJAJ-AUTO.NS", "BAJAJFINSV", "BAJAJHLDNG",
+    "BAJFINANCE", "BANKBARODA", "BEL", "BHARTIARTL", "BOSCHLTD", "BPCL", "BRITANNIA",
+    "CANBK", "CGPOWER", "CHOLAFIN", "CIPLA", "COALINDIA", "DABUR", "DIVISLAB", "DLF",
+    "DMART", "DRREDDY", "EICHERMOT", "ETERNAL", "GAIL", "GODREJCP", "GRASIM", "HAL",
+    "HAVELLS", "HCLTECH", "HDFCAMC", "HDFCBANK", "HDFCLIFE", "HEROMOTOCO", "HINDALCO",
+    "HINDUNILVR", "HINDZINC", "ICICIBANK", "ICICIGI", "ICICIPRULI", "INDHOTEL", "INDIGO",
+    "INDUSINDBK", "INFY", "IOC", "IRCTC", "IRFC", "ITC", "JINDALSTEL", "JIOFIN",
+    "JSWENERGY", "JSWSTEEL", "KOTAKBANK", "LICI", "LODHA", "LT", "LTIM", "M&M",
+    "MARICO", "MARUTI", "MAXHEALTH", "MAZDOCK", "MOTHERSON", "NAUKRI", "NESTLEIND",
+    "NHPC", "NTPC", "ONGC", "PFC", "PIDILITIND", "PNB", "POWERGRID", "RECLTD",
+    "RELIANCE", "SBILIFE", "SBIN", "SHREECEM", "SHRIRAMFIN", "SIEMENS", "SOLARINDS",
+    "SUNPHARMA", "TATACONSUM", "TATAPOWER", "TATASTEEL", "TCS", "TECHM", "TITAN",
+    "TORNTPHARM", "TRENT", "TVSMOTOR", "ULTRACEMCO", "UNIONBANK", "UNITDSPR", "VBL",
+    "VEDL", "WIPRO", "ZYDUSLIFE",
+
+    # --- MID CAP (100) ---
+    "ABCAPITAL", "ACC", "AJANTPHARM", "ALKEM", "APLAPOLLO", "ASHOKLEY", "ASTRAL",
+    "ATGL", "AUBANK", "AUROPHARMA", "BALKRISIND", "BANDHANBNK", "BANKINDIA", "BERGEPAINT",
+    "BHARATFORG", "BHEL", "BIOCON", "BLUESTARCO", "BSE", "COFORGE", "COLPAL",
+    "CONCOR", "COROMANDEL", "CUMMINSIND", "DALBHARAT", "DEEPAKNTR", "DELHIVERY", "DIXON",
+    "ENDURANCE", "ESCORTS", "EXIDEIND", "FEDERALBNK", "FORTIS", "GLAND", "GLENMARK",
+    "GMRAIRPORT", "GODREJPROP", "GUJGASLTD", "HINDCOPPER", "HINDPETRO", "HONAUT", "HUDCO",
+    "IDFCFIRSTB", "IGL", "INDIANB", "INDUSTOWER", "IPCALAB", "IREDA", "JKCEMENT",
+    "JUBLFOOD", "KALYANKJIL", "KEI", "KPITTECH", "LALPATHLAB", "LAURUSLABS", "LICHSGFIN",
+    "LTF", "LTTS", "LUPIN", "M&MFIN", "MAHABANK", "MANKIND", "MFSL",
+    "MPHASIS", "MRF", "MUTHOOTFIN", "NATIONALUM", "NMDC", "NYKAA", "OBEROIRLTY",
+    "OFSS", "OIL", "PAGEIND", "PATANJALI", "PAYTM", "PERSISTENT", "PETRONET",
+    "PHOENIXLTD", "PIIND", "PNBHOUSING", "POLICYBZR", "POLYCAB", "POONAWALLA", "PRESTIGE",
+    "RVNL", "SAIL", "SBICARD", "SJVN", "SONACOMS", "SRF", "STARHEALTH",
+    "SUNDARMFIN", "SUPREMEIND", "SUZLON", "SYNGENE", "TATACHEM", "TATACOMM", "TATAELXSI",
+    "TATATECH", "THERMAX", "TIINDIA", "TORNTPOWER", "UBL", "UPL", "VOLTAS",
+    "YESBANK",
+
+    # --- SMALL CAP HIGH LIQUIDITY (95) ---
+    "AARTIIND", "ACE", "AEGISLOG", "AFFLE", "AMARAJABAT", "AMBER", "ANGELONE",
+    "APARINDS", "APTUS", "ASTERDM", "AVANTIFEED", "BALRAMCHIN", "BATAINDIA", "BEML",
+    "BIRLACORPN", "BLS", "BRIGADE", "BSOFT", "CAMPUS", "CANFINHOME", "CASTROLIND",
+    "CEATLTD", "CDSL", "CENTURYTEX", "CESC", "CHAMBLFERT", "CHOLAHLDNG", "COCHINSHIP",
+    "CRAFTSMAN", "CROMPTON", "CUB", "CYIENT", "DATAPATTNS", "DEEPAKFERT", "DEVYANI",
+    "ECLERX", "EIDPARRY", "ELECON", "ELGIEQUIP", "EMAMILTD", "ENGINERSIN", "EQUITASBNK",
+    "FINCABLES", "FINPIPE", "FSL", "GILLETTE", "GMDCLTD", "GNFC", "GPPL",
+    "GRANULES", "GRAPHITE", "GRSE", "GSPL", "HBLENGINE", "HEG", "HFCL",
+    "IDBI", "IEX", "IFCI", "IIFL", "INTELLECT", "IRB", "ITI",
+    "J&KBANK", "JBCHEPHARM", "JINDALSAW", "JMFINANCIL", "JSL", "JWL", "KAJARIACER",
+    "KALPATPOWR", "KARURVYSYA", "KFINTECH", "KIRLOSENG", "KPIL", "KSB", "LATENTVIEW",
+    "MANAPPURAM", "MCX", "METROPOLIS", "MGL", "MINDACORP", "NATCOPHARM", "NBCC",
+    "NCC", "NLCINDIA", "OLECTRA", "PCBL", "PPLPHARMA", "RADICO", "RAILTEL",
+    "RBLBANK", "REDINGTON", "RITES", "ROUTE", "SAREGAMA", "SONATSOFTW", "SWANENERGY",
+    "TANLA", "TEJASNET", "TITAGARH", "TRIDENT", "TRIVENI", "TTML", "UCOBANK",
+    "USHAMART", "WELCORP", "WELSPUNLIV", "ZENSARTECH"
+]
 
 
 FLOW = {"fii": None, "dii": None}  # manual input (crore)
@@ -898,15 +943,16 @@ def scan():
     for s in WATCHLIST:
         try:
             r = analyze_pro(s)
-            if "error" not in r and r["signal"] in ("BUY", "SELL") and "A grade" in r["final"] and "pro" in r:
+            if "error" not in r and r["signal"] in ("BUY", "SELL") and r.get("rating", 0) >= 8.5 and "pro" in r:
                 show(r, send_tg=False)
                 show_pro(r)
                 journal_add(r)
                 found += 1
         except Exception as e:
             print(f"{s}: {e}")
+        time.sleep(0.35)
     if found == 0:
-        send_telegram("⚪ <b>SWING BOT PRO:</b> Aaj koi 10/10 confirm A-grade signal nahi mila.")
+        send_telegram("⚪ <b>SWING BOT PRO:</b> Aaj koi 8.5/10 se 10/10 confirm signal nahi mila.")
 
 
 # ---------- Position size ----------
@@ -937,6 +983,7 @@ def analyze_pro(sym):
         a = p * 0.015
     sgn = 1 if sig == "BUY" else -1
     checks = []
+    room = 1.0
 
     rows, ns = news_pro(tk)
     r["news_rows"], r["news_pro"] = rows, ns
@@ -971,10 +1018,13 @@ def analyze_pro(sym):
         targets = [p + sgn * risk * m for m in (1, 2, 3)]
         if sgn == 1:
             if p >= 0.995 * r["resistance"]:
+                room = 2.0
                 checks.append((True, "Price 20-din resistance ke paas/upar (breakout zone)", False))
             else:
                 room = (r["resistance"] - p) / risk
                 checks.append((room >= 1.0, f"Resistance tak {room:.1f}R room (T1 ke liye 1R chahiye)", False))
+        else:
+            room = 1.5
         cost_r = (COST_PCT + 2 * SLIP_PCT) / 100 * p / risk
         checks.append((cost_r <= 0.2, f"Fees+slippage = {cost_r:.2f}R per trade (0.2R se kam achha)", False))
         qty, qnote = size_pro(p, risk)
@@ -982,18 +1032,33 @@ def analyze_pro(sym):
 
     hard_fail = any((not ok) and hard for ok, _, hard in checks)
     fails = [t for ok, t, _ in checks if not ok]
+
+    score_10 = 0.0
+    if sig != "WAIT" and not hard_fail and len(fails) <= 1:
+        base = 8.5 if len(fails) == 0 else 7.5
+        bonus = 0.0
+        if abs(r["total"]) >= 10:
+            bonus += 0.5
+        if r["adx"] >= 30:
+            bonus += 0.5
+        if room >= 1.5:
+            bonus += 0.5
+        score_10 = min(10.0, round(base + bonus, 1))
+    r["rating"] = score_10
+
     if sig == "WAIT":
         final = "WAIT - setup nahi"
     elif hard_fail:
         final = f"{sig} signal aaya par WAIT karo (hard filter fail)"
-    elif not fails:
-        final = f"{sig} - A grade (10/10 sab checks pass)"
+    elif score_10 >= 8.5:
+        grade_lbl = "10/10" if score_10 == 10.0 else f"{score_10:.1f}/10"
+        final = f"{sig} - High Chance Setup ({grade_lbl})"
     elif len(fails) == 1:
-        final = f"{sig} - caution (1 check fail)"
+        final = f"{sig} - ignore ({score_10:.1f}/10, 1 check fail)"
     else:
         final = f"WAIT - {len(fails)} checks fail"
         r.pop("pro", None)
-    if hard_fail:
+    if hard_fail or score_10 < 8.5:
         r.pop("pro", None)
     r["checks"], r["final"] = checks, final
     return r
@@ -1020,6 +1085,7 @@ def show_pro(r):
     pr = r.get("pro")
     if pr:
         p = r["price"]
+        rating_str = "10/10" if r.get("rating") == 10.0 else f"{r.get('rating', 8.5):.1f}/10"
         print(f"Entry {p:.2f} | Structure Stop-loss {pr['sl']:.2f} (risk {pr['risk']:.2f}/share)")
         for i, t in enumerate(pr["targets"], 1):
             print(f"Target {i}: {t:.2f} ({(t - p) / p * 100:+.1f}%)  -> {int(SPLIT[i - 1] * 100)}% nikalo")
@@ -1031,8 +1097,8 @@ def show_pro(r):
 
         icon = "🟢" if pr["side"] == "BUY" else "🔴"
         tg_pro = [
-            f"{icon} <b>CONFIRM {pr['side']} SIGNAL (10/10): {r['sym']}</b>",
-            f"📌 <b>Verdict:</b> {r['final']}",
+            f"{icon} <b>CONFIRM {pr['side']} SIGNAL ({rating_str}): {r['sym']}</b>",
+            f"📌 <b>Setup Rating:</b> {rating_str} High-Probability Setup",
             f"📊 <b>Score:</b> Tech {r['tech']} | Total {r['total']} | RSI: {r['rsi']:.0f} | ADX: {r['adx']:.0f}",
             "",
             f"💰 <b>Entry:</b> {p:.2f} | 🛡️ <b>SL:</b> {pr['sl']:.2f}",
