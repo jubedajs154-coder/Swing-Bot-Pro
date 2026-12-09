@@ -20,7 +20,7 @@ on:
         default: ''
 
 jobs:
-  run-bot2:
+  run-bot:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -46,15 +46,15 @@ jobs:
         run: |
           python - <<'PY'
           import os
-          import bot pro
+          import bot
           mode = os.getenv("MODE", "scan")
           sym = os.getenv("SYMBOL", "").strip()
           if mode == "pro" and sym:
-              r = bot pro .analyze_pro(sym)
-              bot pro.show(r, send_tg=False)
-              bot2.show_pro(r)
+              r = bot .analyze_pro(sym)
+              bot .show(r, send_tg=False)
+              bot .show_pro(r)
           elif mode == "backtest":
-              bot pro.backtest_pro()
+              bot .backtest_pro()
           else:
-              bot pro.scan()
+              bot .scan()
           PY
