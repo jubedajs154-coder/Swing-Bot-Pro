@@ -444,7 +444,7 @@ def analyze(sym, full=True):
                    qty=max(1, int(CAPITAL * RISK_PCT / 100 / risk)))
 return out
 
- def show(r, send_tg=True):
+def show(r, send_tg=True):
     if "error" in r:
         print(f"\n{r['sym']}: {r['error']}")
         return
