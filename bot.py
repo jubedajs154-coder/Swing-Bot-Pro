@@ -392,6 +392,10 @@ def analyze(sym, full=True):
     _, cnames = candle_info(df)
     p = float(df["Close"].iloc[-1])
     extra, enotes = 0, []
+    smc_sc, smc_notes = smc_analysis(df)
+    extra += smc_sc
+    enotes.extend(smc_notes)
+    fetch_fii_dii()
 
     mk = market()
     if mk:
