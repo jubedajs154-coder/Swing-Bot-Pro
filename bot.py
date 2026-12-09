@@ -31,7 +31,7 @@ def send_telegram(msg):
 SUFFIX = os.getenv("SUFFIX", ".NS")
 CAPITAL = float(os.getenv("CAPITAL", 10000))
 RISK_PCT = float(os.getenv("RISK_PCT", 1))
-BUY_AT, SELL_AT = 6, -6
+BUY_AT, SELL_AT = 5, -5
 INDEX_MAP = {".NS": "^NSEI", "": "^GSPC", "-USD": "BTC-USD", ".KA": "^KSE"}
 VIX_MAP = {".NS": "^INDIAVIX", "": "^VIX"}
 WATCHLIST = ["ADANIENT", "ADANIPORTS", "APOLLOHOSP", "ASIANPAINT", "AXISBANK",
