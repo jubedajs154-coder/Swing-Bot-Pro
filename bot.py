@@ -438,8 +438,8 @@ def analyze(sym, full=True):
     if signal != "WAIT":
         sgn = 1 if signal == "BUY" else -1
         sl = p - sgn * risk
-        out.update(sl=sl, targets=[p + sgn * risk * m for m in (1, 2, 3)],
-                   qty=int(CAPITAL * RISK_PCT / 100 / risk) if risk > 0 else 0)
+        out.update(sl=sl, targets=[p + sgn * risk * m for m in (1.5, 2.5 4)],
+                   qty=int(CAPITAL * RISK_PCT / 100 / risk) 
     return out
 
 
