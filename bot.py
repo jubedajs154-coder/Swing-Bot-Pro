@@ -386,7 +386,7 @@ def analyze(sym, full=True):
     df = tk.history(period="2y")
     if len(df) < 210:
         return {"sym": sym, "error": "Data kam hai ya symbol galat hai"}
-    comp = components(df)
+    comp = components(df).fillna(0)
     row = comp.iloc[-1]
     tech = int(row.drop(["_rsi", "_adx"]).sum())
     why = [f"{int(v):+d}  {k}" for k, v in row.items() if not k.startswith("_") and v != 0]
