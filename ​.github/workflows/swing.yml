@@ -1,25 +1,60 @@
-name: Run Swing Bot Pro
+name: Run Swing Bot (bot2)
 
 on:
   schedule:
-    - cron: '*/15 3-10 * * 1-5'
+    # 10:15 UTC = 03:45 PM IST, Mon-Fri (market band hone ke baad, final candle ke saath)
+    - cron: '15 10 * * 1-5'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Kya chalana hai'
+        type: choice
+        options:
+          - scan
+          - pro
+          - backtest
+        default: scan
+      symbol:
+        description: 'Sirf mode=pro ke liye stock (e.g. TCS)'
+        required: false
+        default: ''
 
 jobs:
-  run-swing-bot:
+  run-bot2:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
-      - name: Checkout Code
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install Libraries
+      - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Run Swing Bot Pro
-        run: python bot.py
+      - name: Run swing bot
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          CAPITAL: ${{ vars.CAPITAL || '10000' }}
+          RISK_PCT: ${{ vars.RISK_PCT || '1' }}
+          MODE: ${{ inputs.mode || 'scan' }}
+          SYMBOL: ${{ inputs.symbol }}
+        run: |
+          python - <<'PY'
+          import os
+          import bot2
+          mode = os.getenv("MODE", "scan")
+          sym = os.getenv("SYMBOL", "").strip()
+          if mode == "pro" and sym:
+              r = bot2.analyze_pro(sym)
+              bot2.show(r, send_tg=False)
+              bot2.show_pro(r)
+          elif mode == "backtest":
+              bot2.backtest_pro()
+          else:
+              bot2.scan()
+          PY
