@@ -442,7 +442,7 @@ def analyze(sym, full=True):
         sl = p - sgn * risk
         out.update(sl=sl, targets=[p + sgn * risk * m for m in (1.5, 2.5, 4)],
                    qty=max(1, int(CAPITAL * RISK_PCT / 100 / risk)))
-  return out
+return out
 
  def show(r, send_tg=True):
     if "error" in r:
