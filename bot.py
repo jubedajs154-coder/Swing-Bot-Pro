@@ -139,6 +139,7 @@ def norm(sym):
         return sym
     return sym + SUFFIX
 
+
 # ---------- SMC (BOS, CHoCH, Order Block, FVG) ----------
 def smc_analysis(df):
     notes, score = [], 0
@@ -184,8 +185,8 @@ def smc_analysis(df):
 
     return int(np.clip(score, -3, 3)), notes
 
-# ---------- Candlesticks ----------
 
+# ---------- Candlesticks ----------
 def candle_info(df):
     o, h, l, c = df["Open"], df["High"], df["Low"], df["Close"]
     body = (c - o).abs()
@@ -246,8 +247,8 @@ def components(df):
         "Candlestick": cs.values,
         "Breakout/Breakdown": np.select([(c > hh20) & vol_up, (c < ll20) & vol_up], [2, -2], 0),
     }
-    out = pd.DataFrame(comp, index=df.index)
-    out["_rsi"], out["_adx"] = r, ax
+    out = pd.DataFrame(comp, index=df.index).fillna(0)
+    out["_rsi"], out["_adx"] = r.fillna(50), ax.fillna(0)
     return out
 
 
@@ -340,6 +341,7 @@ def news(tk):
     s = sum(any(w in t.lower() for w in POS) for t in titles) - sum(any(w in t.lower() for w in NEG) for t in titles)
     return titles[:5], int(np.clip(s, -1, 1))
 
+
 # ---------- Auto FII / DII Fetch (NSE India) ----------
 @lru_cache(maxsize=1)
 def fetch_fii_dii():
@@ -362,6 +364,7 @@ def fetch_fii_dii():
     except Exception as e:
         print(f"FII/DII fetch skip: {e}")
     return None, None
+
 
 @lru_cache(maxsize=1)
 def market():
@@ -428,6 +431,8 @@ def analyze(sym, full=True):
     total = tech + extra
     signal = "BUY" if total >= BUY_AT else "SELL" if total <= SELL_AT else "WAIT"
     a = float(atr(df).iloc[-1])
+    if a != a or a <= 0:
+        a = p * 0.015
     risk = 1.5 * a
     out = {"sym": sym, "price": p, "signal": signal, "tech": tech, "total": total,
            "why": why, "enotes": enotes, "candles": cnames, "patterns": chart_patterns(df),
@@ -442,7 +447,9 @@ def analyze(sym, full=True):
         sl = p - sgn * risk
         out.update(sl=sl, targets=[p + sgn * risk * m for m in (1.5, 2.5, 4)],
                    qty=max(1, int(CAPITAL * RISK_PCT / 100 / risk)))
-        return out
+    return out
+
+
 def show(r, send_tg=True):
     if "error" in r:
         print(f"\n{r['sym']}: {r['error']}")
@@ -563,76 +570,6 @@ def learn():
     else:
         print("Local list mein nahi, AI se poochta hoon...")
         print(ask_ai(f"'{t}' samjhao."))
-
-
-def scan():
-    found = 0
-    for s in WATCHLIST:
-        try:
-            r = analyze_pro(s)
-            if "error" not in r and r["signal"] in ("BUY", "SELL"):
-                show(r, send_tg=False)
-                show_pro(r)
-                found += 1
-        except Exception as e:
-            print(f"{s}: {e}")
-    if found == 0:
-        send_telegram("⚪ <b>SWING BOT PRO:</b> Aaj koi confirm BUY/SELL signal nahi mila.")
-def auto_track_open_trades():
-    rows = _jload()
-    op = [x for x in rows if x["status"] == "OPEN"]
-    if not op:
-        return
-    alerts = ["📌 <b>OPEN TRADES LIVE TRACKER:</b>", ""]
-    changed = False
-    for x in op:
-        df = yf.Ticker(x["sym"]).history(period="5d")
-        if df.empty:
-            continue
-        side = 1 if x["side"] == "BUY" else -1
-        e, sl = float(x["entry"]), float(x["sl"])
-        t1, t2, t3 = float(x["t1"]), float(x["t2"]), float(x["t3"])
-        last, hi, lo = float(df["Close"].iloc[-1]), float(df["High"].iloc[-1]), float(df["Low"].iloc[-1])
-        q = int(x["qty"])
-
-        if (lo <= sl) if side == 1 else (hi >= sl):
-            x["status"], x["exit"], x["exit_date"] = "CLOSED", f"{sl:.2f}", dt.date.today().isoformat()
-            x["pnl"] = f"{(sl - e) * side * q:.2f}"
-            changed = True
-            alerts.append(f"❌ <b>{x['sym']}</b>: SL HIT @ {sl:.2f} | P/L: ₹{x['pnl']}")
-        elif (hi >= t3) if side == 1 else (lo <= t3):
-            x["status"], x["exit"], x["exit_date"] = "CLOSED", f"{t3:.2f}", dt.date.today().isoformat()
-            x["pnl"] = f"{(t3 - e) * side * q:.2f}"
-            changed = True
-            alerts.append(f"🏆 <b>{x['sym']}</b>: T3 HIT @ {t3:.2f} | P/L: +₹{x['pnl']}")
-        elif (hi >= t2) if side == 1 else (lo <= t2):
-            alerts.append(f"🎯 <b>{x['sym']}</b>: T2 HIT @ {t2:.2f} | Now: {last:.2f}")
-        elif (hi >= t1) if side == 1 else (lo <= t1):
-            x["sl"] = f"{e:.2f}"
-            changed = True
-            alerts.append(f"✅ <b>{x['sym']}</b>: T1 HIT @ {t1:.2f} -> 50% book karein, SL entry par!")
-    if changed:
-        _jsave(rows)
-    if len(alerts) > 2:
-        send_telegram("\n".join(alerts))
-
-
-def scan():
-    auto_track_open_trades()
-    found = 0
-    for s in WATCHLIST:
-        try:
-            r = analyze_pro(s)
-            if "error" not in r and r["signal"] in ("BUY", "SELL"):
-                show(r, send_tg=False)
-                show_pro(r)
-                if "A grade" in r["final"] and "pro" in r:
-                    journal_add(r)
-                found += 1
-        except Exception as e:
-            print(f"{s}: {e}")
-    if found == 0:
-        send_telegram("⚪ <b>SWING BOT PRO:</b> Aaj koi confirm BUY/SELL signal nahi mila.")
 
 
 def flow_input():
@@ -916,9 +853,66 @@ def journal_menu():
             break
 
 
+def auto_track_open_trades():
+    rows = _jload()
+    op = [x for x in rows if x["status"] == "OPEN"]
+    if not op:
+        return
+    alerts = ["📌 <b>OPEN TRADES LIVE TRACKER:</b>", ""]
+    changed = False
+    for x in op:
+        df = yf.Ticker(x["sym"]).history(period="5d")
+        if df.empty:
+            continue
+        side = 1 if x["side"] == "BUY" else -1
+        e, sl = float(x["entry"]), float(x["sl"])
+        t1, t2, t3 = float(x["t1"]), float(x["t2"]), float(x["t3"])
+        last, hi, lo = float(df["Close"].iloc[-1]), float(df["High"].iloc[-1]), float(df["Low"].iloc[-1])
+        q = int(x["qty"])
+
+        if (lo <= sl) if side == 1 else (hi >= sl):
+            x["status"], x["exit"], x["exit_date"] = "CLOSED", f"{sl:.2f}", dt.date.today().isoformat()
+            x["pnl"] = f"{(sl - e) * side * q:.2f}"
+            changed = True
+            alerts.append(f"❌ <b>{x['sym']}</b>: SL HIT @ {sl:.2f} | P/L: ₹{x['pnl']}")
+        elif (hi >= t3) if side == 1 else (lo <= t3):
+            x["status"], x["exit"], x["exit_date"] = "CLOSED", f"{t3:.2f}", dt.date.today().isoformat()
+            x["pnl"] = f"{(t3 - e) * side * q:.2f}"
+            changed = True
+            alerts.append(f"🏆 <b>{x['sym']}</b>: T3 HIT @ {t3:.2f} | P/L: +₹{x['pnl']}")
+        elif (hi >= t2) if side == 1 else (lo <= t2):
+            alerts.append(f"🎯 <b>{x['sym']}</b>: T2 HIT @ {t2:.2f} | Now: {last:.2f}")
+        elif (hi >= t1) if side == 1 else (lo <= t1):
+            x["sl"] = f"{e:.2f}"
+            changed = True
+            alerts.append(f"✅ <b>{x['sym']}</b>: T1 HIT @ {t1:.2f} -> 50% book karein, SL entry par!")
+    if changed:
+        _jsave(rows)
+    if len(alerts) > 2:
+        send_telegram("\n".join(alerts))
+
+
+def scan():
+    auto_track_open_trades()
+    found = 0
+    for s in WATCHLIST:
+        try:
+            r = analyze_pro(s)
+            if "error" not in r and r["signal"] in ("BUY", "SELL"):
+                show(r, send_tg=False)
+                show_pro(r)
+                if "A grade" in r["final"] and "pro" in r:
+                    journal_add(r)
+                found += 1
+        except Exception as e:
+            print(f"{s}: {e}")
+    if found == 0:
+        send_telegram("⚪ <b>SWING BOT PRO:</b> Aaj koi confirm BUY/SELL signal nahi mila.")
+
+
 # ---------- Position size ----------
 def size_pro(price, risk):
-    if risk <= 0 or price <= 0:
+    if risk != risk or risk <= 0 or price != price or price <= 0:
         return 0, "risk 0 hai"
     q_risk = int(CAPITAL * RISK_PCT / 100 / risk)
     q_cap = int(CAPITAL * MAX_POS_PCT / 100 / price)
@@ -940,6 +934,8 @@ def analyze_pro(sym):
     tk = yf.Ticker(r["sym"])
     df = tk.history(period="2y")
     p, a, sig = r["price"], float(atr(df).iloc[-1]), r["signal"]
+    if a != a or a <= 0:
+        a = p * 0.015
     sgn = 1 if sig == "BUY" else -1
     checks = []
 
@@ -970,6 +966,8 @@ def analyze_pro(sym):
 
         st_ = (float(df["Low"].iloc[-7:].min()) - 0.2 * a) if sgn == 1 else (float(df["High"].iloc[-7:].max()) + 0.2 * a)
         risk = float(np.clip(abs(p - st_), 1.0 * a, 2.5 * a))
+        if risk != risk or risk <= 0:
+            risk = p * 0.02
         sl = p - sgn * risk
         targets = [p + sgn * risk * m for m in (1, 2, 3)]
         if sgn == 1:
