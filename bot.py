@@ -2,7 +2,31 @@ import os
 from functools import lru_cache
 import numpy as np
 import pandas as pd
+import requests
 import yfinance as yf
+
+# ------------------------- TELEGRAM CONFIG -------------------------
+TELEGRAM_BOT_TOKEN = (os.getenv("TELEGRAM_TOKEN") or "9060320504:AAGmdFIW6jy9E3InqN88oLCiYHpbwKGWtMk").strip()
+TELEGRAM_CHAT_ID = (os.getenv("TELEGRAM_CHAT_ID") or "8614440597").strip()
+
+
+def send_telegram(msg):
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        return
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+    try:
+        r = requests.post(
+            url,
+            json={"chat_id": TELEGRAM_CHAT_ID, "text": msg, "parse_mode": "HTML"},
+            timeout=10
+        )
+        if r.status_code == 200:
+            print("Telegram par report send ho gayi!")
+        else:
+            print(f"Telegram Error ({r.status_code}): {r.text}")
+    except Exception as e:
+        print(f"Telegram Connection Error: {e}")
+
 
 SUFFIX = os.getenv("SUFFIX", ".NS")
 CAPITAL = float(os.getenv("CAPITAL", 10000))
@@ -133,7 +157,7 @@ def candle_info(df):
     return score.clip(-2, 2), names
 
 
-# ---------- Score components (vectorised, backtest bhi isi se) ----------
+# ---------- Score components ----------
 def components(df):
     c, h, l, v = df["Close"], df["High"], df["Low"], df["Volume"]
     e9, e21, e50, e200 = ema(c, 9), ema(c, 21), ema(c, 50), ema(c, 200)
@@ -338,7 +362,7 @@ def analyze(sym, full=True):
     return out
 
 
-def show(r):
+def show(r, send_tg=True):
     if "error" in r:
         print(f"\n{r['sym']}: {r['error']}")
         return
@@ -369,6 +393,15 @@ def show(r):
         print("\nNEWS:")
         for t in r["news"]:
             print("  -", t)
+
+    icon = "🟢" if r["signal"] == "BUY" else "🔴" if r["signal"] == "SELL" else "🟡"
+    tg_lines = [
+        f"{icon} <b>SWING BOT PRO: {r['sym']}</b>",
+        f"📊 <b>Signal: {r['signal']}</b> | Price: <b>{r['price']:.2f}</b>",
+        f"📈 Score: Tech {r['tech']} | Total {r['total']} | RSI: {r['rsi']:.0f} | ADX: {r['adx']:.0f}",
+        f"🧱 Support: {r['support']:.2f} | Resistance: {r['resistance']:.2f}",
+    ]
+
     if "sl" in r:
         print(f"\n{r['signal']} Entry {r['price']:.2f} | Stop-loss {r['sl']:.2f}")
         for i, t in enumerate(r["targets"], 1):
@@ -377,8 +410,19 @@ def show(r):
             print("Dhyan: Target 1 resistance ke upar hai, wahan rukawat aa sakti hai.")
         print(f"Quantity ({RISK_PCT}% risk, capital {CAPITAL:.0f}): {r['qty']} shares")
         print("Tip: T1 par aadha nikalo, SL entry par le aao.")
+
+        tg_lines.extend([
+            "",
+            f"💰 <b>Entry:</b> {r['price']:.2f} | 🛡️ <b>SL:</b> {r['sl']:.2f}",
+            f"🎯 <b>T1:</b> {r['targets'][0]:.2f} | <b>T2:</b> {r['targets'][1]:.2f} | <b>T3:</b> {r['targets'][2]:.2f}",
+            f"📦 <b>Qty:</b> {r['qty']} shares ({RISK_PCT}% risk)"
+        ])
     else:
         print("\nAbhi trade nahi. Behtar setup ka intezar karo.")
+        tg_lines.append("\n⏳ <i>Abhi trade nahi — behtar setup ka intezar karein.</i>")
+
+    if send_tg:
+        send_telegram("\n".join(tg_lines))
 
 
 # ---------- Backtest ----------
@@ -422,7 +466,7 @@ def ask_ai(q, ctx=""):
     try:
         import anthropic
         m = anthropic.Anthropic().messages.create(
-            model="claude-sonnet-5-5", max_tokens=1000, system=SYSTEM,
+            model="claude-sonnet-4-6", max_tokens=1000, system=SYSTEM,
             messages=[{"role": "user", "content": f"{ctx}\n\n{q}".strip()}])
         return m.content[0].text
     except Exception as e:
@@ -451,8 +495,12 @@ def scan():
             print(f"{s}: {e}")
     rows.sort(key=lambda x: -abs(x["total"]))
     print("\nStock            Signal  Total   Price")
+    tg_scan = ["📋 <b>SWING BOT WATCHLIST SCAN:</b>", ""]
     for r in rows:
         print(f"{r['sym']:<16} {r['signal']:<6} {r['total']:>5}   {r['price']:.2f}")
+        ic = "🟢" if r["signal"] == "BUY" else "🔴" if r["signal"] == "SELL" else "⚪"
+        tg_scan.append(f"{ic} <code>{r['sym']}</code> | <b>{r['signal']}</b> | Score: {r['total']} | ₹{r['price']:.2f}")
+    send_telegram("\n".join(tg_scan))
 
 
 def flow_input():
@@ -465,23 +513,20 @@ def flow_input():
 
 
 # =====================================================================
-#  PRO ADD-ONS  -  upar ka original code bilkul waisa hi hai, ye sab NAYA hai
-#  Menu: 9) Pro analysis  10) Backtest PRO  11) Optimizer  12) Trade journal
-#  Env (optional): COST_PCT, SLIP_PCT, MAX_POS_PCT, MAX_OPEN_RISK,
-#                  MIN_TURNOVER, HOLD_DAYS, JOURNAL
+#  PRO ADD-ONS
 # =====================================================================
 import csv
 import re
 import datetime as dt
 
-COST_PCT = float(os.getenv("COST_PCT", 0.25))         # round-trip fees+tax % (delivery, approx)
-SLIP_PCT = float(os.getenv("SLIP_PCT", 0.05))         # slippage % per side
-MAX_POS_PCT = float(os.getenv("MAX_POS_PCT", 25))     # ek stock mein max % capital
-MAX_OPEN_RISK = float(os.getenv("MAX_OPEN_RISK", 5))  # sab open trades ka total risk % (capital ka)
-MIN_TURNOVER = float(os.getenv("MIN_TURNOVER", 1e7))  # avg roz traded value (liquidity filter)
-HOLD_DAYS = int(os.getenv("HOLD_DAYS", 15))           # max din trade mein
+COST_PCT = float(os.getenv("COST_PCT", 0.25))
+SLIP_PCT = float(os.getenv("SLIP_PCT", 0.05))
+MAX_POS_PCT = float(os.getenv("MAX_POS_PCT", 25))
+MAX_OPEN_RISK = float(os.getenv("MAX_OPEN_RISK", 5))
+MIN_TURNOVER = float(os.getenv("MIN_TURNOVER", 1e7))
+HOLD_DAYS = int(os.getenv("HOLD_DAYS", 15))
 JOURNAL = os.getenv("JOURNAL", "trade_journal.csv")
-SPLIT = (0.5, 0.25, 0.25)                             # T1/T2/T3 par kitna hissa nikalna
+SPLIT = (0.5, 0.25, 0.25)
 
 
 def _naive(idx):
@@ -629,7 +674,7 @@ def _open_risk_pct():
     for x in _jload():
         if x["status"] == "OPEN":
             side = 1 if x["side"] == "BUY" else -1
-            at_risk = max((float(x["entry"]) - float(x["sl"])) * side, 0)  # SL entry par = 0 risk
+            at_risk = max((float(x["entry"]) - float(x["sl"])) * side, 0)
             tot += at_risk * int(x["qty"])
     return tot / CAPITAL * 100
 
@@ -739,7 +784,7 @@ def journal_menu():
             break
 
 
-# ---------- Position size (capital + portfolio risk limit) ----------
+# ---------- Position size ----------
 def size_pro(price, risk):
     if risk <= 0 or price <= 0:
         return 0, "risk 0 hai"
@@ -755,7 +800,7 @@ def size_pro(price, risk):
     return q, note
 
 
-# ---------- Pro analysis: original analyze() + filters + structure SL ----------
+# ---------- Pro analysis ----------
 def analyze_pro(sym):
     r = analyze(sym)
     if "error" in r:
@@ -764,7 +809,7 @@ def analyze_pro(sym):
     df = tk.history(period="2y")
     p, a, sig = r["price"], float(atr(df).iloc[-1]), r["signal"]
     sgn = 1 if sig == "BUY" else -1
-    checks = []  # (ok, text, hard)
+    checks = []
 
     rows, ns = news_pro(tk)
     r["news_rows"], r["news_pro"] = rows, ns
@@ -791,7 +836,6 @@ def analyze_pro(sym):
                if ("bearish" in x if sgn == 1 else "bullish" in x) and "confirmed" in x]
         checks.append((not bad, "Ulta confirmed pattern: " + (bad[0] if bad else "nahi"), False))
 
-        # structure stop: pichle 7 din ka swing low/high, 1 se 2.5 ATR ke beech clamp
         st_ = (float(df["Low"].iloc[-7:].min()) - 0.2 * a) if sgn == 1 else (float(df["High"].iloc[-7:].max()) + 0.2 * a)
         risk = float(np.clip(abs(p - st_), 1.0 * a, 2.5 * a))
         sl = p - sgn * risk
@@ -843,6 +887,13 @@ def show_pro(r):
         for t, s in r["news_rows"]:
             print(f"  {s:+d}  {t}")
     print(f"\nFINAL: {r['final']}")
+
+    tg_pro = [
+        f"🔍 <b>PRO ANALYSIS: {r['sym']}</b>",
+        f"📌 <b>Verdict:</b> {r['final']}",
+        f"💵 <b>Price:</b> {r['price']:.2f} | RSI: {r['rsi']:.0f} | ADX: {r['adx']:.0f}",
+    ]
+
     pr = r.get("pro")
     if pr:
         p = r["price"]
@@ -855,10 +906,19 @@ def show_pro(r):
         if pr["side"] == "SELL":
             print("Note: SELL = short. India delivery mein short nahi hota (intraday/F&O chahiye).")
 
+        tg_pro.extend([
+            "",
+            f"💰 <b>Entry:</b> {p:.2f} | 🛡️ <b>Structure SL:</b> {pr['sl']:.2f}",
+            f"🎯 <b>T1:</b> {pr['targets'][0]:.2f} (50%) | <b>T2:</b> {pr['targets'][1]:.2f} (25%) | <b>T3:</b> {pr['targets'][2]:.2f} (25%)",
+            f"📦 <b>Qty:</b> {pr['qty']} shares"
+        ])
+
+    send_telegram("\n".join(tg_pro))
+
 
 def pro_flow(sym):
     r = analyze_pro(sym)
-    show(r)
+    show(r, send_tg=False)
     show_pro(r)
     if "pro" in r and r["pro"]["qty"] > 0:
         if input("\nJournal mein save karu? (y/n): ").strip().lower() == "y":
@@ -897,8 +957,6 @@ def _prep(symbols, period="5y"):
 
 
 def _simulate(p, buy_at, sl_mult=1.5, use_mkt=True, hold=None, tmult=(1, 2, 3)):
-    """Live plan jaisa: T1 par 50% + SL entry, T2 par 25%, T3 par 25%. Gap, fees, slippage shamil.
-    Ek hi din mein SL aur target dono touch hon to SL pehle maana (conservative)."""
     hold = hold or HOLD_DAYS
     df = p["df"]
     o, h, l, c = (df[x].to_numpy() for x in ("Open", "High", "Low", "Close"))
