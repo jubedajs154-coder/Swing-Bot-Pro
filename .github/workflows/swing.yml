@@ -35,7 +35,7 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Run swing bot
+      - name: Run swing bot pro
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -46,15 +46,15 @@ jobs:
         run: |
           python - <<'PY'
           import os
-          import bot2
+          import bot pro
           mode = os.getenv("MODE", "scan")
           sym = os.getenv("SYMBOL", "").strip()
           if mode == "pro" and sym:
-              r = bot2.analyze_pro(sym)
-              bot2.show(r, send_tg=False)
+              r = bot pro .analyze_pro(sym)
+              bot pro.show(r, send_tg=False)
               bot2.show_pro(r)
           elif mode == "backtest":
-              bot2.backtest_pro()
+              bot pro.backtest_pro()
           else:
-              bot2.scan()
+              bot pro.scan()
           PY
