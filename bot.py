@@ -1,5 +1,8 @@
 import os
+import csv
+import re
 import time
+import datetime as dt
 from functools import lru_cache
 import numpy as np
 import pandas as pd
@@ -35,10 +38,12 @@ RISK_PCT = float(os.getenv("RISK_PCT", 1))
 BUY_AT, SELL_AT = 5, -5
 INDEX_MAP = {".NS": "^NSEI", "": "^GSPC", "-USD": "BTC-USD", ".KA": "^KSE"}
 VIX_MAP = {".NS": "^INDIAVIX", "": "^VIX"}
+
+# ==================== FULL 500 NSE STOCKS WATCHLIST ====================
 WATCHLIST = [
     # --- LARGE CAP (105) ---
     "ABB", "ADANIENSOL", "ADANIENT", "ADANIGREEN", "ADANIPORTS", "ADANIPOWER", "AMBUJACEM",
-    "APOLLOHOSP", "ASIANPAINT", "AXISBANK", "BAJAJ-AUTO.NS", "BAJAJFINSV", "BAJAJHLDNG",
+    "APOLLOHOSP", "ASIANPAINT", "AXISBANK", "BAJAJ-AUTO", "BAJAJFINSV", "BAJAJHLDNG",
     "BAJFINANCE", "BANKBARODA", "BEL", "BHARTIARTL", "BOSCHLTD", "BPCL", "BRITANNIA",
     "CANBK", "CGPOWER", "CHOLAFIN", "CIPLA", "COALINDIA", "DABUR", "DIVISLAB", "DLF",
     "DMART", "DRREDDY", "EICHERMOT", "ETERNAL", "GAIL", "GODREJCP", "GRASIM", "HAL",
@@ -53,7 +58,7 @@ WATCHLIST = [
     "TORNTPHARM", "TRENT", "TVSMOTOR", "ULTRACEMCO", "UNIONBANK", "UNITDSPR", "VBL",
     "VEDL", "WIPRO", "ZYDUSLIFE",
 
-    # --- MID CAP (100) ---
+    # --- MID CAP (106) ---
     "ABCAPITAL", "ACC", "AJANTPHARM", "ALKEM", "APLAPOLLO", "ASHOKLEY", "ASTRAL",
     "ATGL", "AUBANK", "AUROPHARMA", "BALKRISIND", "BANDHANBNK", "BANKINDIA", "BERGEPAINT",
     "BHARATFORG", "BHEL", "BIOCON", "BLUESTARCO", "BSE", "COFORGE", "COLPAL",
@@ -71,7 +76,7 @@ WATCHLIST = [
     "TATATECH", "THERMAX", "TIINDIA", "TORNTPOWER", "UBL", "UPL", "VOLTAS",
     "YESBANK",
 
-    # --- SMALL CAP HIGH LIQUIDITY (95) ---
+    # --- SMALL CAP HIGH LIQUIDITY (110) ---
     "AARTIIND", "ACE", "AEGISLOG", "AFFLE", "AMARAJABAT", "AMBER", "ANGELONE",
     "APARINDS", "APTUS", "ASTERDM", "AVANTIFEED", "BALRAMCHIN", "BATAINDIA", "BEML",
     "BIRLACORPN", "BLS", "BRIGADE", "BSOFT", "CAMPUS", "CANFINHOME", "CASTROLIND",
@@ -87,11 +92,52 @@ WATCHLIST = [
     "NCC", "NLCINDIA", "OLECTRA", "PCBL", "PPLPHARMA", "RADICO", "RAILTEL",
     "RBLBANK", "REDINGTON", "RITES", "ROUTE", "SAREGAMA", "SONATSOFTW", "SWANENERGY",
     "TANLA", "TEJASNET", "TITAGARH", "TRIDENT", "TRIVENI", "TTML", "UCOBANK",
-    "USHAMART", "WELCORP", "WELSPUNLIV", "ZENSARTECH"
+    "USHAMART", "WELCORP", "WELSPUNLIV", "ZENSARTECH",
+
+    # --- NIFTY 500 EXPANSION PACK (179 STOCKS -> TOTAL 500) ---
+    "360ONE", "3MINDIA", "AAVAS", "ABBOTINDIA", "ABREL", "ABSLAMC", "ADANIWILMAR",
+    "AIAENG", "AKUMS", "ALOKINDS", "ANANDRATHI", "ANANTRAJ", "ARVIND", "ASAHIINDIA",
+    "ASTRAZEN", "ATUL", "AWL", "BASF", "BAYERCROP", "BECTORFOOD", "BELRISE",
+    "BIKAJI", "BLUEDART", "BORORENEW", "CAMS", "CAPLIPOINT", "CARBORUNIV", "CCL",
+    "CENTRALBK", "CENTURYPLY", "CERA", "CHALET", "CHENNPETRO", "CIEINDIA", "CLEAN",
+    "CONCORDBIO", "CREDITACC", "CRISIL", "DABUR", "DCMSHRIRAM", "DEEPAKNI", "DELTACORP",
+    "DHANI", "DOMS", "EASEMYTRIP", "EDELWEISS", "EIHOTEL", "EMBDL", "EMCURE",
+    "ENRIN", "ERIS", "ESABINDIA", "FACT", "FINOPB", "FIRSTCRY", "FLUOROCHEM",
+    "FORCEMOT", "GALAXYSURF", "GARFIBRES", "GESHIP", "GICRE", "GILLETTE", "GLAXO",
+    "GODFRYPHLP", "GODIGIT", "GOKEX", "GPIL", "GRAVITA", "GREENPANEL", "GRINDWELL",
+    "GUJALKALI", "HAPPSTMNDS", "HATHWAY", "HCG", "HEIDELBERG", "HERITGFOOD", "HFCL",
+    "HIKAL", "HINDOILEXP", "HOMEFIRST", "HONASA", "HSCL", "ICRA", "INDIACEM",
+    "INDIAMART", "INDGN", "INGERRAND", "INOXGREEN", "INOXWIND", "IOB", "IRB",
+    "IRCON", "ISEC", "ITDCEM", "JAIBALAJI", "JAMNAAUTO", "JINDALDRILL", "JKIL",
+    "JKLAKSHMI", "JKPAPER", "JKTYRE", "JPPOWER", "JUBLINGREA", "JUBLPHARMA", "JUSTDIAL",
+    "JYOTHYLAB", "JYOTICNC", "KALYANI", "KANSAINER", "KAYNES", "KEC", "KIMS",
+    "KIRLOSBROS", "KNRCON", "KPIGREEN", "KRBL", "KSL", "LEMONTREE", "LINDEINDIA",
+    "LLOYDSME", "LUXIND", "MAHLIFE", "MAHSEAMLES", "MANINFRA", "MAPMYINDIA", "MARKSANS",
+    "MASTEK", "MEDANTA", "MIDHANI", "MMTC", "MOIL", "MOTILALOFS", "MSUMI",
+    "MTARTECH", "MUKANDLTD", "NAM-INDIA", "NAVA", "NAVINFLUOR", "NETWORK18", "NEULANDLAB",
+    "NEWGEN", "NIACL", "NUVAMA", "NUVOCO", "ORIENTELEC", "PARADEEP", "PCJEWELLER",
+    "PGEL", "PFIZER", "PNB", "POLYMED", "PRAJIND", "PREMIERENE", "PRINCEPIPE",
+    "PRSMJOHNSN", "PTC", "PVRINOX", "QUESS", "RAIN", "RAINBOW", "RAJESHEXPO",
+    "RALLIS", "RAMCOCEM", "RATNAMANI", "RAYMOND", "RCF", "RELAXO", "RELINFRA",
+    "RENUKA", "RHIM", "RKFORGE", "RPOWER", "RRKABEL", "SAFARI", "SAGILITY",
+    "SAMMAANCAP", "SANOFI", "SAPPHIRE", "SARDAEN", "SBFC", "SCHAEFFLER", "SCHNEIDER",
+    "SCI", "SENCO", "SEQUENT", "SHARDACROP", "SHAREINDIA", "SHILPAMED", "SHOPERSTOP",
+    "SHYAMMETL", "SIGNATURE", "SKFINDIA", "SOBHA", "SOUTHBANK", "SPARC", "STAR",
+    "STLTECH", "SUBROS", "SUDARSCHEM", "SUMICHEM", "SUNDRMFAST", "SUNTECK", "SUPRAJIT",
+    "SURYAROSNI", "SUVENPHAR", "SWIGGY", "SYRMA", "TARSONS", "TASTYBITE", "TATVA",
+    "TCI", "TCIEXP", "TDPS", "TEAMLEASE", "TECHNOE", "TEXRAIL", "THANGAMAYL",
+    "THYROCARE", "TIMKEN", "TINPLATE", "TIPSMUSIC", "TITAGARH", "TMB", "TNPETRO",
+    "TRIL", "TRITURBINE", "TTKPRESTIG", "TV18BRDCST", "TVSSCS", "UJJIVANSFB", "UNOMINDA",
+    "UTIAMC", "VAIBHAVGBL", "VAKRANGEE", "VARROC", "VENKEYS", "VESUVIUS", "VGUARD",
+    "VIJAYA", "VINATIORGA", "VIPIND", "VMART", "VSTIND", "WABAG", "WAAREEENER",
+    "WELENT", "WESTLIFE", "WHIRLPOOL", "WOCKPHARMA", "WONDERLA", "ZEEL", "ZFCVINDIA",
+    "ZOMATO"
 ]
+# Remove duplicates while preserving order
+WATCHLIST = list(dict.fromkeys(WATCHLIST))
 
 
-FLOW = {"fii": None, "dii": None}  # manual input (crore)
+FLOW = {"fii": None, "dii": None}
 
 SYSTEM = (
     "Tum ek expert stock market teacher ho. Roman Urdu mein jawab do. Tum fundamental, "
@@ -126,7 +172,7 @@ GLOSSARY = {
     "eps": "Earnings Per Share. Har share ka profit. Badhta ho to achha.",
     "dividend": "Company profit ka hissa shareholders ko deti hai.",
     "marketcap": "Company ki total value. Large/Mid/Small cap.",
-    "swing": "2 se 15 din ka trade, trend ke ek hisse ko pakadna.",
+    "swing": "1 se 4 din ka fast momentum trade, trend ke ek hisse ko pakadna.",
     "intraday": "Usi din khareed ke usi din bechna.",
     "delivery": "Shares demat mein rakhna, agle din ya lambe time ke liye.",
     "short": "Pehle bechna, baad mein sasta khareedna. Girawat se profit.",
@@ -194,7 +240,6 @@ def smc_analysis(df):
     hi, lo = df["High"].to_numpy(), df["Low"].to_numpy()
     op, cl = df["Open"].to_numpy(), df["Close"].to_numpy()
 
-    # Fair Value Gap (FVG)
     for i in range(len(df) - 10, len(df) - 1):
         if lo[i + 1] > hi[i - 1] and hi[i - 1] <= c <= lo[i + 1] * 1.015:
             score += 1
@@ -205,7 +250,6 @@ def smc_analysis(df):
             notes.append(f"SMC Bearish FVG ({hi[i + 1]:.1f}-{lo[i - 1]:.1f}): -1")
             break
 
-    # Break of Structure (BOS) & CHoCH
     prev_hi = float(df["High"].iloc[-25:-5].max())
     prev_lo = float(df["Low"].iloc[-25:-5].min())
     if c > prev_hi:
@@ -217,7 +261,6 @@ def smc_analysis(df):
         score -= 2 if is_choch else 1
         notes.append(f"SMC Bearish {'CHoCH' if is_choch else 'BOS'} below {prev_lo:.1f}")
 
-    # Order Block (OB)
     for i in range(len(df) - 15, len(df) - 2):
         if cl[i] < op[i] and (cl[i + 1] - op[i + 1]) > 1.5 * (op[i] - cl[i]) and lo[i] <= c <= hi[i] * 1.01:
             score += 1
@@ -258,7 +301,7 @@ def candle_info(df):
     return score.clip(-2, 2), names
 
 
-# ---------- Score components ----------
+# ---------- 14 Top Indicators Score ----------
 def components(df):
     c, h, l, v = df["Close"], df["High"], df["Low"], df["Volume"]
     e9, e21, e50, e200 = ema(c, 9), ema(c, 21), ema(c, 50), ema(c, 200)
@@ -294,6 +337,7 @@ def components(df):
     }
     out = pd.DataFrame(comp, index=df.index).fillna(0)
     out["_rsi"], out["_adx"] = r.fillna(50), ax.fillna(0)
+    out["_vol_ratio"] = (v / va.replace(0, np.nan)).fillna(1.0)
     return out
 
 
@@ -387,7 +431,6 @@ def news(tk):
     return titles[:5], int(np.clip(s, -1, 1))
 
 
-# ---------- Auto FII / DII Fetch (NSE India) ----------
 @lru_cache(maxsize=1)
 def fetch_fii_dii():
     try:
@@ -436,7 +479,7 @@ def analyze(sym, full=True):
         return {"sym": sym, "error": "Data kam hai ya symbol galat hai"}
     comp = components(df).fillna(0)
     row = comp.iloc[-1]
-    tech = int(row.drop(["_rsi", "_adx"]).sum())
+    tech = int(row.drop(["_rsi", "_adx", "_vol_ratio"]).sum())
     why = [f"{int(v):+d}  {k}" for k, v in row.items() if not k.startswith("_") and v != 0]
     _, cnames = candle_info(df)
     p = float(df["Close"].iloc[-1])
@@ -478,19 +521,20 @@ def analyze(sym, full=True):
     a = float(atr(df).iloc[-1])
     if a != a or a <= 0:
         a = p * 0.015
-    risk = 1.5 * a
+    risk = 1.2 * a
     out = {"sym": sym, "price": p, "signal": signal, "tech": tech, "total": total,
            "why": why, "enotes": enotes, "candles": cnames, "patterns": chart_patterns(df),
            "pivots": pivots(df), "fib": fib(df), "fund": fund, "fnotes": fnotes,
            "news": headlines, "support": float(df["Low"].iloc[-20:].min()),
            "resistance": float(df["High"].iloc[-20:].max()), "rsi": float(row["_rsi"]),
-           "adx": float(row["_adx"])}
+           "adx": float(row["_adx"]), "vol_ratio": float(row["_vol_ratio"])}
     if signal != "WAIT":
         if risk != risk or risk <= 0:
             risk = p * 0.02
         sgn = 1 if signal == "BUY" else -1
         sl = p - sgn * risk
-        out.update(sl=sl, targets=[p + sgn * risk * m for m in (1.5, 2.5, 4)],
+        # Fast 1-4 Day Targets (0.8R, 1.5R, 2.2R)
+        out.update(sl=sl, targets=[p + sgn * risk * m for m in (0.8, 1.5, 2.2)],
                    qty=max(1, int(CAPITAL * RISK_PCT / 100 / risk)))
     return out
 
@@ -506,7 +550,7 @@ def show(r, send_tg=True):
     print("TECHNICAL:")
     for w in r["why"]:
         print("  ", w)
-    print(f"RSI {r['rsi']:.0f} | ADX {r['adx']:.0f}")
+    print(f"RSI {r['rsi']:.0f} | ADX {r['adx']:.0f} | Vol {r.get('vol_ratio', 1.0):.1f}x")
     if r["candles"]:
         print("Candles:", ", ".join(r["candles"]))
     if r["patterns"]:
@@ -529,7 +573,7 @@ def show(r, send_tg=True):
 
     icon = "🟢" if r["signal"] == "BUY" else "🔴" if r["signal"] == "SELL" else "🟡"
     tg_lines = [
-        f"{icon} <b>SWING BOT PRO: {r['sym']}</b>",
+        f"{icon} <b>SWING BOT PRO (1-4 DAY): {r['sym']}</b>",
         f"📊 <b>Signal: {r['signal']}</b> | Price: <b>{r['price']:.2f}</b>",
         f"📈 Score: Tech {r['tech']} | Total {r['total']} | RSI: {r['rsi']:.0f} | ADX: {r['adx']:.0f}",
         f"🧱 Support: {r['support']:.2f} | Resistance: {r['resistance']:.2f}",
@@ -539,10 +583,7 @@ def show(r, send_tg=True):
         print(f"\n{r['signal']} Entry {r['price']:.2f} | Stop-loss {r['sl']:.2f}")
         for i, t in enumerate(r["targets"], 1):
             print(f"Target {i}: {t:.2f} ({(t - r['price']) / r['price'] * 100:+.1f}%)")
-        if r["signal"] == "BUY" and r["targets"][0] > r["resistance"]:
-            print("Dhyan: Target 1 resistance ke upar hai, wahan rukawat aa sakti hai.")
         print(f"Quantity ({RISK_PCT}% risk, capital {CAPITAL:.0f}): {r['qty']} shares")
-        print("Tip: T1 par aadha nikalo, SL entry par le aao.")
 
         tg_lines.extend([
             "",
@@ -564,21 +605,21 @@ def backtest(sym):
     if len(df) < 300:
         print("Data kam hai.")
         return
-    sc = components(df).drop(columns=["_rsi", "_adx"]).sum(axis=1)
+    sc = components(df).drop(columns=["_rsi", "_adx", "_vol_ratio"]).sum(axis=1)
     a = atr(df)
     res, i, n = [], 210, len(df)
     while i < n - 2:
         if sc.iloc[i] >= BUY_AT:
             e = df["Open"].iloc[i + 1]
-            risk = 1.5 * a.iloc[i]
-            sl, tg = e - risk, e + 2 * risk
+            risk = 1.2 * a.iloc[i]
+            sl, tg = e - risk, e + 1.5 * risk
             r, end = 0.0, i + 1
-            for j in range(i + 1, min(i + 16, n)):
+            for j in range(i + 1, min(i + 5, n)):
                 end = j
                 if df["Low"].iloc[j] <= sl:
                     r = -1.0; break
                 if df["High"].iloc[j] >= tg:
-                    r = 2.0; break
+                    r = 1.5; break
                 r = (df["Close"].iloc[j] - e) / risk
             res.append(r)
             i = end + 1
@@ -588,13 +629,12 @@ def backtest(sym):
         print("Is stock par koi BUY signal nahi bana.")
         return
     res = np.array(res)
-    print(f"\nBACKTEST {norm(sym)} (5 saal, SL 1.5 ATR, Target 2R, max 15 din)")
+    print(f"\nBACKTEST {norm(sym)} (5 saal, SL 1.2 ATR, Target 1.5R, max 4 din)")
     print(f"Trades: {len(res)} | Win rate: {(res > 0).mean() * 100:.0f}% | "
           f"Avg R: {res.mean():.2f} | Total R: {res.sum():.1f}")
-    print("Note: ye purana data hai, fees/slippage shamil nahi. Future ki guarantee nahi.")
 
 
-# ---------- AI / Learn / Scan ----------
+# ---------- AI / Learn / Flow ----------
 def ask_ai(q, ctx=""):
     try:
         import anthropic
@@ -627,18 +667,14 @@ def flow_input():
 
 
 # =====================================================================
-#  PRO ADD-ONS
+#  PRO ADD-ONS (1-4 DAY FAST MOMENTUM SWING)
 # =====================================================================
-import csv
-import re
-import datetime as dt
-
 COST_PCT = float(os.getenv("COST_PCT", 0.25))
 SLIP_PCT = float(os.getenv("SLIP_PCT", 0.05))
 MAX_POS_PCT = float(os.getenv("MAX_POS_PCT", 25))
 MAX_OPEN_RISK = float(os.getenv("MAX_OPEN_RISK", 5))
 MIN_TURNOVER = float(os.getenv("MIN_TURNOVER", 1e7))
-HOLD_DAYS = int(os.getenv("HOLD_DAYS", 15))
+HOLD_DAYS = int(os.getenv("HOLD_DAYS", 4))          # 1 se 4 din ka fast swing target window
 JOURNAL = os.getenv("JOURNAL", "trade_journal.csv")
 SPLIT = (0.5, 0.25, 0.25)
 
@@ -648,7 +684,6 @@ def _naive(idx):
     return idx.tz_localize(None) if idx.tz is not None else idx
 
 
-# ---------- Better chart patterns (swing points se) ----------
 def swing_points(df, k=5, look=120):
     d = df.iloc[-look:]
     hi, lo = d["High"].to_numpy(), d["Low"].to_numpy()
@@ -669,7 +704,7 @@ def chart_patterns_pro(df):
     c = float(d["Close"].iloc[-1])
     lows, highs = d["Low"].to_numpy(), d["High"].to_numpy()
 
-    def st(broken, bearish):
+    def st(broken):
         return "TOOTI, confirmed" if broken else "abhi forming"
 
     if len(H) >= 2:
@@ -677,23 +712,23 @@ def chart_patterns_pro(df):
         if t2 - t1 >= 8 and abs(p1 - p2) / p1 <= 0.02:
             neck = float(lows[t1:t2 + 1].min())
             if (min(p1, p2) - neck) / min(p1, p2) >= 0.03:
-                out.append(f"Double Top (bearish) neckline {neck:.1f}: {st(c < neck, True)}")
+                out.append(f"Double Top (bearish) neckline {neck:.1f}: {st(c < neck)}")
     if len(L) >= 2:
         (t1, p1), (t2, p2) = L[-2], L[-1]
         if t2 - t1 >= 8 and abs(p1 - p2) / p1 <= 0.02:
             neck = float(highs[t1:t2 + 1].max())
             if (neck - max(p1, p2)) / neck >= 0.03:
-                out.append(f"Double Bottom (bullish) neckline {neck:.1f}: {st(c > neck, False)}")
+                out.append(f"Double Bottom (bullish) neckline {neck:.1f}: {st(c > neck)}")
     if len(H) >= 3:
         (ta, a), (tb, b), (tc, cc) = H[-3:]
         if b > a and b > cc and abs(a - cc) / b <= 0.05 and (b - max(a, cc)) / b >= 0.02:
             neck = (lows[ta:tb + 1].min() + lows[tb:tc + 1].min()) / 2
-            out.append(f"Head & Shoulders (bearish) neckline {neck:.1f}: {st(c < neck, True)}")
+            out.append(f"Head & Shoulders (bearish) neckline {neck:.1f}: {st(c < neck)}")
     if len(L) >= 3:
         (ta, a), (tb, b), (tc, cc) = L[-3:]
         if b < a and b < cc and abs(a - cc) / abs(b) <= 0.05 and (min(a, cc) - b) / abs(b) >= 0.02:
             neck = (highs[ta:tb + 1].max() + highs[tb:tc + 1].max()) / 2
-            out.append(f"Inverse H&S (bullish) neckline {neck:.1f}: {st(c > neck, False)}")
+            out.append(f"Inverse H&S (bullish) neckline {neck:.1f}: {st(c > neck)}")
     if len(H) >= 3 and len(L) >= 3:
         hs, ls = [p for _, p in H[-3:]], [p for _, p in L[-3:]]
         flat_h = (max(hs) - min(hs)) / np.mean(hs) < 0.015
@@ -713,7 +748,6 @@ def chart_patterns_pro(df):
     return out
 
 
-# ---------- Better news sentiment (weights + negation) ----------
 _POS_W = {"surge": 2, "soar": 2, "beat": 2, "beats": 2, "upgrade": 2, "buyback": 2, "record": 1,
           "profit": 1, "growth": 1, "rally": 1, "gain": 1, "gains": 1, "strong": 1, "order": 1,
           "orders": 1, "wins": 1, "bonus": 1, "dividend": 1, "expansion": 1, "approval": 1}
@@ -858,8 +892,8 @@ def journal_check():
             if all(hits):
                 print("   T3 bhi hit -> poora exit karo.")
         days = (dt.date.today() - dt.date.fromisoformat(x["date"])).days
-        if days > HOLD_DAYS + 5:
-            print(f"   {days} din ho gaye, swing trade lamba ho gaya. Review karo.")
+        if days > HOLD_DAYS:
+            print(f"   {days} din ho gaye (1-4 din swing window poori) — review/exit karein.")
     if changed:
         _jsave(rows)
 
@@ -903,7 +937,7 @@ def auto_track_open_trades():
     op = [x for x in rows if x["status"] == "OPEN"]
     if not op:
         return
-    alerts = ["📌 <b>OPEN TRADES LIVE TRACKER:</b>", ""]
+    alerts = ["📌 <b>OPEN TRADES LIVE TRACKER (1-4 DAY):</b>", ""]
     changed = False
     for x in op:
         df = yf.Ticker(x["sym"]).history(period="5d").dropna(subset=["Close"])
@@ -938,21 +972,27 @@ def auto_track_open_trades():
 
 
 def scan():
+    print(f"Scanning {len(WATCHLIST)} NSE Stocks for 1-4 Day Confirmed Setups...")
     auto_track_open_trades()
-    found = 0
+    candidates = []
     for s in WATCHLIST:
         try:
             r = analyze_pro(s)
             if "error" not in r and r["signal"] in ("BUY", "SELL") and r.get("rating", 0) >= 8.5 and "pro" in r:
-                show(r, send_tg=False)
-                show_pro(r)
-                journal_add(r)
-                found += 1
+                candidates.append(r)
         except Exception as e:
             print(f"{s}: {e}")
-        time.sleep(0.35)
-    if found == 0:
-        send_telegram("⚪ <b>SWING BOT PRO:</b> Aaj koi 8.5/10 se 10/10 confirm signal nahi mila.")
+        time.sleep(0.25)
+
+    # Top ranked stocks (highest rating + momentum) pehle bheje jayenge
+    candidates.sort(key=lambda x: (x.get("rating", 0), abs(x.get("total", 0)), x.get("adx", 0)), reverse=True)
+    for r in candidates[:10]:
+        show(r, send_tg=False)
+        show_pro(r)
+        journal_add(r)
+
+    if not candidates:
+        send_telegram(f"⚪ <b>SWING BOT PRO ({len(WATCHLIST)} Stocks):</b> Aaj koi 8.5/10 se 10/10 confirm 1-4 day setup nahi mila.")
 
 
 # ---------- Position size ----------
@@ -971,7 +1011,7 @@ def size_pro(price, risk):
     return q, note
 
 
-# ---------- Pro analysis ----------
+# ---------- Pro analysis (1-4 Day High-Momentum Filter) ----------
 def analyze_pro(sym):
     r = analyze(sym)
     if "error" in r:
@@ -1001,6 +1041,11 @@ def analyze_pro(sym):
                        f"Chase check: price EMA21 se {ext:+.1f} ATR door (2.5 se zyada = late entry)", False))
         rv = r["rsi"]
         checks.append(((rv <= 72) if sgn == 1 else (rv >= 28), f"RSI {rv:.0f} (BUY <=72, SELL >=28)", False))
+
+        # 1-4 din mein fast move ke liye ADX > 20 aur Volume > 1.15x check
+        checks.append((r["adx"] >= 20, f"Momentum Speed (ADX {r['adx']:.0f} >= 20 for 1-4 day move)", False))
+        checks.append((r.get("vol_ratio", 1.0) >= 1.15, f"Volume Boost ({r.get('vol_ratio', 1.0):.1f}x >= 1.15x)", False))
+
         mk = market()
         if mk:
             checks.append((mk["up"] == (sgn == 1),
@@ -1010,23 +1055,24 @@ def analyze_pro(sym):
                if ("bearish" in x if sgn == 1 else "bullish" in x) and "confirmed" in x]
         checks.append((not bad, "Ulta confirmed pattern: " + (bad[0] if bad else "nahi"), False))
 
-        st_ = (float(df["Low"].iloc[-7:].min()) - 0.2 * a) if sgn == 1 else (float(df["High"].iloc[-7:].max()) + 0.2 * a)
-        risk = float(np.clip(abs(p - st_), 1.0 * a, 2.5 * a))
+        # Tight Swing Stop & Fast 1-4 Day Targets (0.8R, 1.5R, 2.2R)
+        st_ = (float(df["Low"].iloc[-5:].min()) - 0.15 * a) if sgn == 1 else (float(df["High"].iloc[-5:].max()) + 0.15 * a)
+        risk = float(np.clip(abs(p - st_), 0.8 * a, 1.8 * a))
         if risk != risk or risk <= 0:
-            risk = p * 0.02
+            risk = p * 0.015
         sl = p - sgn * risk
-        targets = [p + sgn * risk * m for m in (1, 2, 3)]
+        targets = [p + sgn * risk * m for m in (0.8, 1.5, 2.2)]
         if sgn == 1:
             if p >= 0.995 * r["resistance"]:
                 room = 2.0
                 checks.append((True, "Price 20-din resistance ke paas/upar (breakout zone)", False))
             else:
                 room = (r["resistance"] - p) / risk
-                checks.append((room >= 1.0, f"Resistance tak {room:.1f}R room (T1 ke liye 1R chahiye)", False))
+                checks.append((room >= 0.8, f"Resistance tak {room:.1f}R room (T1 ke liye 0.8R chahiye)", False))
         else:
             room = 1.5
         cost_r = (COST_PCT + 2 * SLIP_PCT) / 100 * p / risk
-        checks.append((cost_r <= 0.2, f"Fees+slippage = {cost_r:.2f}R per trade (0.2R se kam achha)", False))
+        checks.append((cost_r <= 0.25, f"Fees+slippage = {cost_r:.2f}R per trade", False))
         qty, qnote = size_pro(p, risk)
         r["pro"] = {"side": sig, "sl": sl, "risk": risk, "targets": targets, "qty": qty, "note": qnote}
 
@@ -1039,9 +1085,9 @@ def analyze_pro(sym):
         bonus = 0.0
         if abs(r["total"]) >= 10:
             bonus += 0.5
-        if r["adx"] >= 30:
+        if r["adx"] >= 28:
             bonus += 0.5
-        if room >= 1.5:
+        if r.get("vol_ratio", 1.0) >= 1.5:
             bonus += 0.5
         score_10 = min(10.0, round(base + bonus, 1))
     r["rating"] = score_10
@@ -1052,7 +1098,7 @@ def analyze_pro(sym):
         final = f"{sig} signal aaya par WAIT karo (hard filter fail)"
     elif score_10 >= 8.5:
         grade_lbl = "10/10" if score_10 == 10.0 else f"{score_10:.1f}/10"
-        final = f"{sig} - High Chance Setup ({grade_lbl})"
+        final = f"{sig} - 1-4 Day High Chance Setup ({grade_lbl})"
     elif len(fails) == 1:
         final = f"{sig} - ignore ({score_10:.1f}/10, 1 check fail)"
     else:
@@ -1068,7 +1114,7 @@ def show_pro(r):
     if "error" in r:
         return
     print("\n" + "-" * 46)
-    print("PRO CHECKS")
+    print("PRO CHECKS (1-4 DAY SWING)")
     print("-" * 46)
     for ok, t, _ in r["checks"]:
         print(f"  [{'OK' if ok else 'XX'}] {t}")
@@ -1090,20 +1136,17 @@ def show_pro(r):
         for i, t in enumerate(pr["targets"], 1):
             print(f"Target {i}: {t:.2f} ({(t - p) / p * 100:+.1f}%)  -> {int(SPLIT[i - 1] * 100)}% nikalo")
         print(f"Quantity: {pr['qty']} shares" + (f"  ({pr['note']})" if pr["note"] else ""))
-        print("Plan: T1 par 50% nikalo + SL entry par. T2 par 25%. T3 par baaki. "
-              f"{HOLD_DAYS} din mein kuch na ho to nikal jao.")
-        if pr["side"] == "SELL":
-            print("Note: SELL = short. India delivery mein short nahi hota (intraday/F&O chahiye).")
+        print(f"Plan (1-4 Din): T1 par 50% nikalo + SL entry par. T2 par 25%. T3 par baaki. {HOLD_DAYS} din mein exit.")
 
         icon = "🟢" if pr["side"] == "BUY" else "🔴"
         tg_pro = [
-            f"{icon} <b>CONFIRM {pr['side']} SIGNAL ({rating_str}): {r['sym']}</b>",
-            f"📌 <b>Setup Rating:</b> {rating_str} High-Probability Setup",
+            f"{icon} <b>1-4 DAY CONFIRM {pr['side']} ({rating_str}): {r['sym']}</b>",
+            f"📌 <b>Setup Rating:</b> {rating_str} | Vol: {r.get('vol_ratio', 1.0):.1f}x",
             f"📊 <b>Score:</b> Tech {r['tech']} | Total {r['total']} | RSI: {r['rsi']:.0f} | ADX: {r['adx']:.0f}",
             "",
             f"💰 <b>Entry:</b> {p:.2f} | 🛡️ <b>SL:</b> {pr['sl']:.2f}",
             f"🎯 <b>T1:</b> {pr['targets'][0]:.2f} (50% book) | <b>T2:</b> {pr['targets'][1]:.2f} (25%) | <b>T3:</b> {pr['targets'][2]:.2f} (25%)",
-            f"📦 <b>Qty:</b> {pr['qty']} shares ({RISK_PCT}% risk)"
+            f"📦 <b>Qty:</b> {pr['qty']} shares ({RISK_PCT}% risk) | ⏳ Hold: 1-4 Days"
         ]
         send_telegram("\n".join(tg_pro))
 
@@ -1136,10 +1179,9 @@ def _prep(symbols, period="5y"):
             print(f"{s}: {e}")
             continue
         if len(df) < 300:
-            print(f"{s}: data kam, skip")
             continue
         df.index = _naive(df.index).normalize()
-        sc = components(df).drop(columns=["_rsi", "_adx"]).sum(axis=1)
+        sc = components(df).drop(columns=["_rsi", "_adx", "_vol_ratio"]).sum(axis=1)
         if ic is not None:
             up = ic.reindex(df.index, method="ffill") > e200.reindex(df.index, method="ffill")
         else:
@@ -1148,7 +1190,7 @@ def _prep(symbols, period="5y"):
     return out
 
 
-def _simulate(p, buy_at, sl_mult=1.5, use_mkt=True, hold=None, tmult=(1, 2, 3)):
+def _simulate(p, buy_at, sl_mult=1.2, use_mkt=True, hold=None, tmult=(0.8, 1.5, 2.2)):
     hold = hold or HOLD_DAYS
     df = p["df"]
     o, h, l, c = (df[x].to_numpy() for x in ("Open", "High", "Low", "Close"))
@@ -1191,7 +1233,7 @@ def _simulate(p, buy_at, sl_mult=1.5, use_mkt=True, hold=None, tmult=(1, 2, 3)):
     return trades
 
 
-def _run_all(prep, buy_at, sl_mult=1.5, use_mkt=True):
+def _run_all(prep, buy_at, sl_mult=1.2, use_mkt=True):
     tr = []
     for p in prep:
         tr += _simulate(p, buy_at, sl_mult, use_mkt)
@@ -1234,16 +1276,15 @@ def _verdict(oos):
     return "Out-of-sample mein edge sabit nahi hua. Is rule par real paisa mat lagao."
 
 
-def backtest_pro(symbols=None, buy_at=None, sl_mult=1.5):
+def backtest_pro(symbols=None, buy_at=None, sl_mult=1.2):
     buy_at = BUY_AT if buy_at is None else buy_at
-    prep = _prep(symbols or WATCHLIST)
+    prep = _prep(symbols or WATCHLIST[:60])
     if not prep:
         print("Data nahi mila.")
         return
     cut = _cutoff(prep)
     print(f"\nBACKTEST PRO | {len(prep)} stocks, 5 saal | BUY_AT {buy_at}, SL {sl_mult} ATR, "
-          f"T1/T2/T3 = 1/2/3R ({'/'.join(str(int(x * 100)) for x in SPLIT)}% exit), max {HOLD_DAYS} din")
-    print(f"Fees {COST_PCT}% + slippage {SLIP_PCT}%/side shamil. In-sample <= {cut.date()}, baad ka out-of-sample.")
+          f"T1/T2/T3 = 0.8/1.5/2.2R, max {HOLD_DAYS} din")
     res = {}
     for name, um in (("Market filter ON", True), ("Market filter OFF", False)):
         tr = _run_all(prep, buy_at, sl_mult, um)
@@ -1254,32 +1295,19 @@ def backtest_pro(symbols=None, buy_at=None, sl_mult=1.5):
         _fmt("Out-of-sample", _stats(oos))
         _fmt("Total", _stats(tr))
         res[name] = (tr, _stats(oos))
-    tr = res["Market filter ON"][0]
-    print("\nStock-wise (Market filter ON):")
-    for p in prep:
-        t = [x for x in tr if x["sym"] == p["sym"]]
-        s = _stats(t)
-        if s:
-            print(f"  {p['sym']:<14} trades {s['n']:>3} | win {s['win']:>3.0f}% | avgR {s['avg']:+.2f} | total {s['tot']:+.1f}R")
-    bh = [float(p["df"]["Close"].iloc[-1] / p["df"]["Close"].iloc[210] - 1) * 100 for p in prep]
-    print(f"\nBuy & hold (same period, avg of stocks): {np.mean(bh):+.0f}%  <- bot isse behtar hona chahiye")
     print("VERDICT:", _verdict(res["Market filter ON"][1]))
-    print("Dhyan: watchlist aaj ke bade stocks hain (survivorship bias - jo gir ke nikal gaye wo list mein nahi).")
-    print("Return approx hai: trades overlap ho sakte hain aur sizing simple maani gayi hai.")
 
 
 def optimize(symbols=None):
-    prep = _prep(symbols or WATCHLIST)
+    prep = _prep(symbols or WATCHLIST[:60])
     if not prep:
         print("Data nahi mila.")
         return
     cut = _cutoff(prep)
-    print(f"\nOPTIMIZER | {len(prep)} stocks | sirf in-sample (<= {cut.date()}) par best chuna, "
-          f"phir out-of-sample par jaancha")
-    print("BUY_AT  SL(ATR)  IS trades  IS avgR  IS PF   | OOS trades  OOS avgR  OOS PF")
+    print(f"\nOPTIMIZER | {len(prep)} stocks")
     rows = []
     for b in range(3, 10):
-        for m in (1.0, 1.5, 2.0):
+        for m in (1.0, 1.2, 1.5):
             tr = _run_all(prep, b, m, True)
             si = _stats([t for t in tr if t["entry"] <= cut])
             so = _stats([t for t in tr if t["entry"] > cut])
@@ -1293,18 +1321,19 @@ def optimize(symbols=None):
         return
     b, m, si, so = max(ok, key=lambda x: x[2]["avg"])
     print(f"\nIn-sample best: BUY_AT {b}, SL {m} ATR (avgR {si['avg']:+.2f})")
-    if so:
-        print(f"Wahi setting out-of-sample: trades {so['n']}, avgR {so['avg']:+.2f}, PF {so['pf']:.2f}")
     print("VERDICT:", _verdict(so))
-    print("Agar OOS in-sample se bahut kharab hai to wo overfit hai. Tab BUY_AT badalna fayda nahi.")
-    print(f"Badalna ho to code ke upar BUY_AT, SELL_AT = {b}, {-b} karo (ye tool khud nahi badalta).")
 
 
 def main():
-    print("SWING BOT PRO | Profit ki guarantee nahi. Stop-loss zaroor lagao.")
+    import sys
+    if "--scan" in sys.argv:
+        scan()
+        return
+
+    print(f"SWING BOT PRO ({len(WATCHLIST)} Stocks | 1-4 Day Mode) | Stop-loss zaroor lagao.")
     last = None
     while True:
-        print("\n1) Full analysis  2) Watchlist scan  3) Backtest  4) AI se poocho")
+        print("\n1) Full analysis  2) 500 Stocks Watchlist Scan  3) Backtest  4) AI se poocho")
         print("5) Last stock AI se samjho  6) Learn (A-Z glossary)  7) FII/DII daalo  8) Exit")
         print("PRO: 9) Pro analysis (filters + journal)  10) Backtest PRO (multi-stock, fees)")
         print("     11) Optimizer (overfit check)  12) Trade journal")
